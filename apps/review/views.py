@@ -7,6 +7,7 @@ from django.utils import timezone
 from apps.core.permissions import CanReviewArticleMixin
 from apps.content.models import Article, ReviewLog
 from .forms import ReviewForm
+from .services import ReviewService
 
 
 class ReviewDashboardView(CanReviewArticleMixin, ListView):
@@ -16,14 +17,7 @@ class ReviewDashboardView(CanReviewArticleMixin, ListView):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = Article.objects.filter(status='pending')
-        
-        if user.profile.is_dept_admin():
-            if user.profile.department:
-                dept_members = user.profile.department.members.values_list('user', flat=True)
-                queryset = queryset.filter(author__in=dept_members)
-        
-        return queryset.select_related('author', 'category').order_by('created_at')
+        return ReviewService.get_pending_list(user)
 
 
 class ReviewArticleView(CanReviewArticleMixin, View):
@@ -60,22 +54,13 @@ class ReviewArticleView(CanReviewArticleMixin, View):
             action = form.cleaned_data['action']
             comment = form.cleaned_data['comment']
             
-            ReviewLog.objects.create(
-                article=article,
-                reviewer=request.user,
-                action=action,
-                comment=comment
-            )
-            
             if action == 'approve':
-                article.status = 'published'
-                article.published_at = timezone.now()
+                ReviewService.approve(article, request.user, comment)
                 messages.success(request, '文章已通过审核并已发布')
             else:
-                article.status = 'rejected'
+                ReviewService.reject(article, request.user, comment)
                 messages.success(request, '文章已驳回')
             
-            article.save()
             return redirect('review_dashboard')
         
         return render(request, self.template_name, {
