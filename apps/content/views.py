@@ -7,6 +7,7 @@ from django.db.models import Q
 from apps.core.permissions import CanCreateArticleMixin
 from .models import Category, Article
 from .forms import ArticleForm
+from .services import ArticleService
 
 
 class DashboardView(CanCreateArticleMixin, ListView):
@@ -91,10 +92,9 @@ class ArticleDeleteView(CanCreateArticleMixin, DeleteView):
 class ArticleSubmitView(CanCreateArticleMixin, View):
     def post(self, request, pk):
         article = get_object_or_404(Article, pk=pk, author=request.user)
-        if article.status == 'draft':
-            article.status = 'pending'
-            article.save()
-            messages.success(request, '文章已提交审核')
+        success, message = ArticleService.submit_for_review(article)
+        if success:
+            messages.success(request, message)
         else:
-            messages.error(request, '只有草稿状态的文章可以提交审核')
+            messages.error(request, message)
         return redirect('dashboard')
