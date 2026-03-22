@@ -1,0 +1,145 @@
+方向：企业内容管理系统 — CMS Hub
+权限体系复杂、模块多、重构空间大，完美匹配 L1-REF × L2-03。
+
+第一步：基础项目生成提示词
+请帮我创建一个 Django 全栈 Web 应用——企业内容管理系统（CMS Hub）。
+
+【技术栈】
+- Django 4.2 + Django ORM
+- SQLite 数据库
+- Django 模板引擎 + Bootstrap 5（CDN 引入）
+- Django 内置权限系统扩展
+
+【数据模型设计】
+1. Department（部门）：
+   - 名称、描述、上级部门（自关联 FK，支持多级部门树）
+   - 创建时间
+
+2. UserProfile（扩展 User）：
+   - 关联 Department、职位、手机号、头像URL
+   - 角色：超级管理员 / 部门管理员 / 编辑 / 审核员 / 访客
+
+3. Category（内容分类）：
+   - 名称、slug、父分类（自关联，支持二级分类）
+   - 可见范围：公开 / 仅内部 / 指定部门
+
+4. Article（文章）：
+   - 标题、正文（TextField）、摘要
+   - 作者（FK User）、所属分类（FK Category）
+   - 状态：草稿 / 待审核 / 已发布 / 已驳回 / 已下架
+   - 可见范围：公开 / 仅内部 / 仅本部门
+   - 置顶、允许评论开关
+   - 浏览数、创建时间、发布时间、更新时间
+
+5. ReviewLog（审核日志）：
+   - 关联 Article、审核人、操作（通过/驳回）、审核意见、时间
+
+6. ArticleComment（评论）：
+   - 关联 Article、作者、内容、父评论（支持二级回复）
+   - 状态：正常 / 已屏蔽
+
+【页面与功能】
+1. 认证与个人中心：
+   - 注册/登录/登出
+   - 个人资料编辑、修改密码
+   - 我的文章列表（草稿/待审/已发布分 Tab）
+
+2. 前台内容页：
+   - 文章列表页：按分类筛选、关键词搜索、分页
+   - 文章详情页：正文展示、浏览数+1、评论区（支持回复）
+   - 根据登录状态和可见范围控制内容显示
+
+3. 编辑后台（/dashboard/）：
+   - 文章管理：创建/编辑/删除/提交审核
+   - 富文本用 textarea 即可，不需要引入编辑器
+
+4. 审核后台（/review/）：
+   - 仅审核员和管理员可访问
+   - 待审核文章列表，点击进入审核操作页
+   - 审核通过/驳回，必须填写审核意见
+   - 审核日志列表
+
+5. 管理后台（/admin-panel/）：
+   - 仅超级管理员可访问
+   - 用户管理：列表、修改角色、启用/禁用账号
+   - 部门管理：增删改查部门树
+   - 分类管理：增删改查内容分类
+   - 评论管理：屏蔽/恢复评论
+
+【权限矩阵】
+角色              | 创建文章 | 审核文章 | 管理用户 | 管理部门
+超级管理员         |    ✅    |    ✅    |    ✅    |    ✅
+部门管理员         |    ✅    |    ✅    |  仅本部门 |   ✅
+编辑              |    ✅    |    ❌    |    ❌    |    ❌
+审核员            |    ❌    |    ✅    |    ❌    |    ❌
+访客              |    ❌    |    ❌    |    ❌    |    ❌
+
+【约束】
+- 所有依赖写入 requirements.txt
+- 权限控制用装饰器或 Mixin 统一封装，禁止在视图里写 if role == xxx 硬判断
+- 视图全部用 Class-Based View
+- 使用 Django message framework 做操作反馈
+- python manage.py runserver 可直接运行
+- 最后输出完整项目结构树
+
+第二步：重构提示词（发给 Tree CN 做作业）
+当前仓库是一个 Django 全栈企业内容管理系统，功能完整但存在以下
+已知问题，请在不改变任何现有功能和页面行为的前提下，
+对代码进行系统性重构：
+
+【重构目标 1】权限层统一抽象
+现状：权限判断逻辑分散在各个视图函数中，存在重复代码。
+重构要求：
+- 新建 core/permissions.py，定义以下权限 Mixin：
+  · RoleRequiredMixin(role_list)：检查用户角色是否在允许列表内
+  · DepartmentAccessMixin：检查用户是否属于指定部门
+  · ArticleOwnerMixin：检查当前用户是否为文章作者
+- 所有视图改用上述 Mixin 替换原有的手动权限判断
+- 确保每个 Mixin 有完整的 docstring 说明
+
+【重构目标 2】服务层抽离（Fat Model → Service Layer）
+现状：业务逻辑堆积在 views.py 中，视图臃肿。
+重构要求：
+- 新建以下 service 文件：
+  · articles/services.py：
+    - ArticleService.create_article()
+    - ArticleService.submit_for_review()
+    - ArticleService.publish_article()
+    - ArticleService.reject_article()
+  · reviews/services.py：
+    - ReviewService.approve()
+    - ReviewService.reject()
+    - ReviewService.get_pending_list()
+- 视图层只负责接收请求、调用 service、返回响应
+- 所有 service 方法需有完整类型注解
+
+【重构目标 3】模板层清理与组件化
+现状：模板中存在大量重复 HTML 片段，base.html 过于臃肿。
+重构要求：
+- 将以下重复片段抽取为独立模板组件（放在 templates/components/）：
+  · article_card.html：文章卡片（列表页复用）
+  · pagination.html：分页控件
+  · review_badge.html：审核状态徽章
+  · alert_messages.html：Django message 提示框
+- 原模板改用 {% include %} 引用上述组件
+- 删除所有注释掉的死代码和空白模板块
+
+【重构目标 4】数据库查询优化
+现状：存在 N+1 查询问题。
+重构要求：
+- 用 Django shell 分析以下页面的查询次数，
+  并用 select_related / prefetch_related 优化：
+  · 文章列表页（涉及 author、category、department）
+  · 审核日志列表（涉及 article、reviewer）
+- 在每个优化点添加注释说明优化前后的查询次数变化
+
+【约束】
+- 重构过程中禁止修改任何 Model 字段定义和数据库结构
+- 禁止修改任何 URL 路由
+- 禁止引入新的第三方库
+- 所有模板页面渲染结果与重构前保持一致
+- 完成后执行 python manage.py check 确认无错误
+- 输出重构前后的文件变更清单，并简述每个文件的改动原因
+
+✅ 为什么这套重构题好过审
+评分维度满足点难度够四个重构方向，每个都有明确技术深度行为不变重构标准定义清晰，模型不能评"需求没完成"复杂指令遵循约束多且具体，容易看出模型是否偷懒工程完备度类型注解、docstring、查询优化注释全有可验证python manage.py check + 页面对比

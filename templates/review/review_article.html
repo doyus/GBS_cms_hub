@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block title %}审核文章 - {{ article.title }} - CMS Hub{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">
+        <nav aria-label="breadcrumb" class="mb-3">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{% url 'home' %}">首页</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'review_dashboard' %}">审核后台</a></li>
+                <li class="breadcrumb-item active">审核文章</li>
+            </ol>
+        </nav>
+
+        <article class="card mb-4">
+            <div class="card-body">
+                <h1 class="card-title h3 mb-3">{{ article.title }}</h1>
+                
+                <div class="article-meta mb-4 pb-3 border-bottom">
+                    <span class="me-3"><i class="bi bi-person me-1"></i>{{ article.author.first_name|default:article.author.username }}</span>
+                    <span class="me-3"><i class="bi bi-building me-1"></i>{{ article.author.profile.department.name|default:"-" }}</span>
+                    <span class="me-3"><i class="bi bi-calendar me-1"></i>{{ article.created_at|date:"Y-m-d H:i" }}</span>
+                    {% if article.category %}
+                    <span><i class="bi bi-folder me-1"></i>{{ article.category.name }}</span>
+                    {% endif %}
+                </div>
+
+                {% if article.summary %}
+                <div class="alert alert-light border-start border-4 border-primary">
+                    <strong>摘要：</strong>{{ article.summary }}
+                </div>
+                {% endif %}
+
+                <div class="article-content" style="line-height: 1.8;">
+                    {{ article.content|linebreaks }}
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <i class="bi bi-check2-square me-2"></i>审核操作
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    
+                    <div class="mb-3">
+                        <label class="form-label">审核操作 *</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="action" id="action_approve" value="approve" required>
+                            <label class="form-check-label" for="action_approve">
+                                <i class="bi bi-check-lg text-success me-1"></i>通过并发布
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="action" id="action_reject" value="reject" required>
+                            <label class="form-check-label" for="action_reject">
+                                <i class="bi bi-x-lg text-danger me-1"></i>驳回
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="id_comment" class="form-label">审核意见 *</label>
+                        <textarea class="form-control" name="comment" id="id_comment" rows="4" required placeholder="请输入审核意见..."></textarea>
+                        <div class="form-text">请详细说明审核意见，驳回时必须填写</div>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-2"></i>提交审核
+                        </button>
+                        <a href="{% url 'review_dashboard' %}" class="btn btn-outline-secondary">返回列表</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-4">
+            <div class="card-header">
+                <i class="bi bi-info-circle me-2"></i>文章信息
+            </div>
+            <div class="card-body">
+                <ul class="list-unstyled mb-0">
+                    <li class="mb-2"><strong>作者：</strong>{{ article.author.first_name|default:article.author.username }}</li>
+                    <li class="mb-2"><strong>部门：</strong>{{ article.author.profile.department.name|default:"-" }}</li>
+                    <li class="mb-2"><strong>可见范围：</strong>{{ article.get_visibility_display }}</li>
+                    <li class="mb-2"><strong>允许评论：</strong>{% if article.allow_comments %}是{% else %}否{% endif %}</li>
+                    <li><strong>创建时间：</strong>{{ article.created_at|date:"Y-m-d H:i" }}</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

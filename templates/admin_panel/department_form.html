@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if object %}编辑部门{% else %}新建部门{% endif %} - CMS Hub{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <nav aria-label="breadcrumb" class="mb-3">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{% url 'admin_dashboard' %}">管理后台</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'admin_department_list' %}">部门管理</a></li>
+                <li class="breadcrumb-item active">{% if object %}编辑部门{% else %}新建部门{% endif %}</li>
+            </ol>
+        </nav>
+
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">{% if object %}<i class="bi bi-pencil me-2"></i>编辑部门{% else %}<i class="bi bi-plus-lg me-2"></i>新建部门{% endif %}</h5>
+            </div>
+            <div class="card-body">
+                <form method="post">
+                    {% csrf_token %}
+                    
+                    <div class="mb-3">
+                        <label for="id_name" class="form-label">部门名称 *</label>
+                        <input type="text" name="name" class="form-control" id="id_name" value="{{ form.name.value|default:'' }}" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="id_parent" class="form-label">上级部门</label>
+                        {{ form.parent }}
+                        <div class="form-text">不选择则为顶级部门</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="id_description" class="form-label">部门描述</label>
+                        <textarea class="form-control" name="description" id="id_description" rows="3">{{ form.description.value|default:'' }}</textarea>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="{% url 'admin_department_list' %}" class="btn btn-outline-secondary">返回</a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-2"></i>{% if object %}保存修改{% else %}创建部门{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
