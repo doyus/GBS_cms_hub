@@ -85,7 +85,7 @@ class ArticleByCategoryView(ListView):
         if user.is_authenticated:
             if user.profile.is_super_admin() or user.profile.is_reviewer():
                 pass
-            else:
+            elif user.profile.is_dept_admin() or user.profile.is_editor():
                 if user.profile.department:
                     dept_members = user.profile.department.members.values_list('user', flat=True)
                     queryset = queryset.filter(
@@ -94,6 +94,8 @@ class ArticleByCategoryView(ListView):
                     )
                 else:
                     queryset = queryset.filter(visibility__in=['public', 'internal'])
+            else:
+                queryset = queryset.filter(visibility='public')
         else:
             queryset = queryset.filter(visibility='public')
         
@@ -178,7 +180,7 @@ class SearchView(ListView):
         if user.is_authenticated:
             if user.profile.is_super_admin() or user.profile.is_reviewer():
                 pass
-            else:
+            elif user.profile.is_dept_admin() or user.profile.is_editor():
                 if user.profile.department:
                     dept_members = user.profile.department.members.values_list('user', flat=True)
                     queryset = queryset.filter(
@@ -187,6 +189,8 @@ class SearchView(ListView):
                     )
                 else:
                     queryset = queryset.filter(visibility__in=['public', 'internal'])
+            else:
+                queryset = queryset.filter(visibility='public')
         else:
             queryset = queryset.filter(visibility='public')
         
