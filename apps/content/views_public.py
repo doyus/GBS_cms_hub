@@ -85,10 +85,15 @@ class ArticleByCategoryView(ListView):
         if user.is_authenticated:
             if user.profile.is_super_admin() or user.profile.is_reviewer():
                 pass
-            elif user.profile.is_dept_admin() or user.profile.is_editor():
-                queryset = queryset.filter(visibility__in=['public', 'internal'])
             else:
-                queryset = queryset.filter(visibility='public')
+                if user.profile.department:
+                    dept_members = user.profile.department.members.values_list('user', flat=True)
+                    queryset = queryset.filter(
+                        Q(visibility__in=['public', 'internal']) |
+                        Q(visibility='department', author__in=dept_members)
+                    )
+                else:
+                    queryset = queryset.filter(visibility__in=['public', 'internal'])
         else:
             queryset = queryset.filter(visibility='public')
         
@@ -173,10 +178,15 @@ class SearchView(ListView):
         if user.is_authenticated:
             if user.profile.is_super_admin() or user.profile.is_reviewer():
                 pass
-            elif user.profile.is_dept_admin() or user.profile.is_editor():
-                queryset = queryset.filter(visibility__in=['public', 'internal'])
             else:
-                queryset = queryset.filter(visibility='public')
+                if user.profile.department:
+                    dept_members = user.profile.department.members.values_list('user', flat=True)
+                    queryset = queryset.filter(
+                        Q(visibility__in=['public', 'internal']) |
+                        Q(visibility='department', author__in=dept_members)
+                    )
+                else:
+                    queryset = queryset.filter(visibility__in=['public', 'internal'])
         else:
             queryset = queryset.filter(visibility='public')
         
