@@ -83,9 +83,9 @@ class ArticleByCategoryView(ListView):
         queryset = Article.objects.filter(status='published', category=self.category)
         
         if user.is_authenticated:
-            if user.profile.visibility == 'internal':
-                queryset = queryset.filter(visibility__in=['public', 'internal'])
-            elif user.profile.visibility == 'department':
+            if user.profile.is_super_admin() or user.profile.is_reviewer():
+                pass
+            elif user.profile.is_dept_admin() or user.profile.is_editor():
                 if user.profile.department:
                     dept_members = user.profile.department.members.values_list('user', flat=True)
                     queryset = queryset.filter(
@@ -94,6 +94,8 @@ class ArticleByCategoryView(ListView):
                     )
                 else:
                     queryset = queryset.filter(visibility__in=['public', 'internal'])
+            else:
+                queryset = queryset.filter(visibility='public')
         else:
             queryset = queryset.filter(visibility='public')
         
@@ -176,9 +178,9 @@ class SearchView(ListView):
         queryset = Article.objects.filter(status='published')
         
         if user.is_authenticated:
-            if user.profile.visibility == 'internal':
-                queryset = queryset.filter(visibility__in=['public', 'internal'])
-            elif user.profile.visibility == 'department':
+            if user.profile.is_super_admin() or user.profile.is_reviewer():
+                pass
+            elif user.profile.is_dept_admin() or user.profile.is_editor():
                 if user.profile.department:
                     dept_members = user.profile.department.members.values_list('user', flat=True)
                     queryset = queryset.filter(
@@ -187,6 +189,8 @@ class SearchView(ListView):
                     )
                 else:
                     queryset = queryset.filter(visibility__in=['public', 'internal'])
+            else:
+                queryset = queryset.filter(visibility='public')
         else:
             queryset = queryset.filter(visibility='public')
         
