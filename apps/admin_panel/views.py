@@ -210,7 +210,7 @@ class CommentListView(CanManageCommentsMixin, ListView):
     paginate_by = 20
 
     def get_queryset(self):
-        queryset = ArticleComment.objects.select_related('article', 'author').order_by('-created_at')
+        queryset = ArticleComment.objects.select_related('article', 'author', 'parent', 'reply_to').order_by('-created_at')
         status = self.request.GET.get('status', '')
         if status:
             queryset = queryset.filter(status=status)
@@ -220,17 +220,39 @@ class CommentListView(CanManageCommentsMixin, ListView):
         context = super().get_context_data(**kwargs)
         context['current_status'] = self.request.GET.get('status', '')
         context['status_choices'] = ArticleComment.STATUS_CHOICES
+        context['pending_count'] = ArticleComment.objects.filter(status='pending').count()
+        context['approved_count'] = ArticleComment.objects.filter(status='approved').count()
+        context['rejected_count'] = ArticleComment.objects.filter(status='rejected').count()
+        context['blocked_count'] = ArticleComment.objects.filter(status='blocked').count()
         return context
+
+
+class CommentApproveView(CanManageCommentsMixin, View):
+    def post(self, request, pk):
+        comment = get_object_or_404(ArticleComment, pk=pk)
+        comment.status = 'approved'
+        comment.save()
+        messages.success(request, '评论已通过审核')
+        return redirect('admin_comment_list')
+
+
+class CommentRejectView(CanManageCommentsMixin, View):
+    def post(self, request, pk):
+        comment = get_object_or_404(ArticleComment, pk=pk)
+        comment.status = 'rejected'
+        comment.save()
+        messages.success(request, '评论已驳回')
+        return redirect('admin_comment_list')
 
 
 class CommentToggleView(CanManageCommentsMixin, View):
     def post(self, request, pk):
         comment = get_object_or_404(ArticleComment, pk=pk)
-        if comment.status == 'normal':
+        if comment.status == 'blocked':
+            comment.status = 'approved'
+            messages.success(request, '评论已恢复')
+        else:
             comment.status = 'blocked'
             messages.success(request, '评论已屏蔽')
-        else:
-            comment.status = 'normal'
-            messages.success(request, '评论已恢复')
         comment.save()
         return redirect('admin_comment_list')

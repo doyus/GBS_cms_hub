@@ -13,6 +13,21 @@
             </ol>
         </nav>
 
+        {% if action == 'edit' and article.status == 'rejected' %}
+        {% with rejection_log=article.get_latest_rejection_log %}
+        {% if rejection_log %}
+        <div class="alert alert-danger mb-4" role="alert">
+            <h6 class="alert-heading fw-bold mb-2">
+                <i class="bi bi-exclamation-circle me-2"></i>文章已被驳回，请根据以下意见修改后重新提交
+            </h6>
+            <p class="mb-2"><strong>审核人：</strong>{{ rejection_log.reviewer.first_name|default:rejection_log.reviewer.username }}</p>
+            <p class="mb-2"><strong>驳回时间：</strong>{{ rejection_log.created_at|date:"Y-m-d H:i" }}</p>
+            <p class="mb-0"><strong>驳回意见：</strong>{{ rejection_log.comment }}</p>
+        </div>
+        {% endif %}
+        {% endwith %}
+        {% endif %}
+
         <div class="card">
             <div class="card-header">
                 <h5 class="mb-0">{% if action == 'create' %}<i class="bi bi-plus-lg me-2"></i>新建文章{% else %}<i class="bi bi-pencil me-2"></i>编辑文章{% endif %}</h5>

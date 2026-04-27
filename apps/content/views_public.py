@@ -3,10 +3,11 @@ from django.urls import reverse_lazy
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import View, ListView, DetailView, CreateView
-from django.db.models import Q
+from django.db.models import Q, Count
 from django.utils import timezone
+from django.http import JsonResponse
 
-from .models import Category, Article, ArticleComment
+from .models import Category, Article, ArticleComment, CommentLike, CommentNotification
 
 
 class HomeView(ListView):
@@ -131,9 +132,43 @@ class ArticleDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         article = self.object
-        context['comments'] = article.comments.filter(parent__isnull=True, status='normal').select_related('author')
+        user = self.request.user
+        
+        root_comments = article.comments.filter(
+            parent__isnull=True,
+            status='approved'
+        ).select_related('author').prefetch_related('replies')
+        
+        comments_with_replies = []
+        for root_comment in root_comments:
+            replies = self.get_all_replies(root_comment, user)
+            comments_with_replies.append({
+                'comment': root_comment,
+                'replies': replies,
+                'has_liked': user.is_authenticated and root_comment.likes.filter(user=user).exists()
+            })
+        
+        context['comments'] = comments_with_replies
         context['can_comment'] = article.allow_comments and article.status == 'published'
+        context['max_nesting_level'] = ArticleComment.MAX_NESTING_LEVEL
+        
+        if user.is_authenticated:
+            context['unread_notifications'] = CommentNotification.objects.filter(
+                recipient=user,
+                is_read=False
+            ).count()
+        
         return context
+    
+    def get_all_replies(self, parent_comment, user):
+        replies = []
+        for reply in parent_comment.replies.filter(status='approved').select_related('author', 'reply_to').order_by('created_at'):
+            replies.append({
+                'comment': reply,
+                'replies': self.get_all_replies(reply, user) if reply.can_add_reply() else [],
+                'has_liked': user.is_authenticated and reply.likes.filter(user=user).exists()
+            })
+        return replies
 
 
 class AddCommentView(LoginRequiredMixin, CreateView):
@@ -154,14 +189,117 @@ class AddCommentView(LoginRequiredMixin, CreateView):
     def form_valid(self, form):
         form.instance.article = self.article
         form.instance.author = self.request.user
+        
         parent_id = self.request.POST.get('parent_id')
+        reply_to_id = self.request.POST.get('reply_to_id')
+        
         if parent_id:
-            form.instance.parent = ArticleComment.objects.filter(id=parent_id).first()
-        messages.success(self.request, '评论已提交')
-        return super().form_valid(form)
+            parent_comment = get_object_or_404(ArticleComment, id=parent_id)
+            
+            if not parent_comment.can_add_reply():
+                messages.error(self.request, '已达到最大嵌套层级，无法继续回复')
+                return redirect('article_detail', pk=self.article.pk)
+            
+            form.instance.parent = parent_comment
+            form.instance.level = parent_comment.level + 1
+            form.instance.root_comment = parent_comment.root_comment if parent_comment.root_comment else parent_comment
+            
+            if reply_to_id:
+                from django.contrib.auth.models import User
+                reply_to_user = User.objects.filter(id=reply_to_id).first()
+                if reply_to_user:
+                    form.instance.reply_to = reply_to_user
+            elif parent_comment.author != self.request.user:
+                form.instance.reply_to = parent_comment.author
+        else:
+            form.instance.level = 0
+            form.instance.root_comment = None
+        
+        if form.instance.level == 0:
+            form.instance.last_reply_at = timezone.now()
+        
+        messages.success(self.request, '评论已提交，等待审核')
+        response = super().form_valid(form)
+        
+        if form.instance.parent and form.instance.reply_to:
+            if form.instance.reply_to != self.request.user:
+                CommentNotification.objects.create(
+                    recipient=form.instance.reply_to,
+                    sender=self.request.user,
+                    comment=form.instance,
+                    notification_type='reply'
+                )
+        
+        if form.instance.root_comment:
+            form.instance.root_comment.update_last_reply_time()
+        elif form.instance.parent is None:
+            form.instance.last_reply_at = timezone.now()
+            form.instance.save(update_fields=['last_reply_at'])
+        
+        return response
 
     def get_success_url(self):
         return reverse_lazy('article_detail', kwargs={'pk': self.article.pk})
+
+
+class LikeCommentView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        comment = get_object_or_404(ArticleComment, pk=pk)
+        user = request.user
+        
+        existing_like = CommentLike.objects.filter(user=user, comment=comment).first()
+        
+        if existing_like:
+            existing_like.delete()
+            comment.like_count = max(0, comment.like_count - 1)
+            comment.save(update_fields=['like_count'])
+            is_liked = False
+        else:
+            CommentLike.objects.create(user=user, comment=comment)
+            comment.like_count += 1
+            comment.save(update_fields=['like_count'])
+            is_liked = True
+            
+            if comment.author != user:
+                CommentNotification.objects.create(
+                    recipient=comment.author,
+                    sender=user,
+                    comment=comment,
+                    notification_type='like'
+                )
+        
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({
+                'success': True,
+                'is_liked': is_liked,
+                'like_count': comment.like_count
+            })
+        
+        return redirect('article_detail', pk=comment.article.pk)
+
+
+class MarkNotificationReadView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        notification = get_object_or_404(CommentNotification, pk=pk, recipient=request.user)
+        notification.mark_as_read()
+        
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'success': True})
+        
+        return redirect('article_detail', pk=notification.comment.article.pk)
+
+
+class MarkAllNotificationsReadView(LoginRequiredMixin, View):
+    def post(self, request):
+        CommentNotification.objects.filter(
+            recipient=request.user,
+            is_read=False
+        ).update(is_read=True)
+        
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({'success': True})
+        
+        return redirect(request.META.get('HTTP_REFERER', 'home'))
 
 
 class SearchView(ListView):

@@ -64,61 +64,13 @@
 
         {% if comments %}
         <div class="card mt-4">
-            <div class="card-header">
-                <i class="bi bi-chat-left-text me-2"></i>评论 ({{ comments|length }})
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-chat-left-text me-2"></i>评论 ({{ comments|length }})</span>
+                <small class="text-muted">按最新回复时间排序</small>
             </div>
             <div class="card-body">
-                {% for comment in comments %}
-                <div class="d-flex mb-4">
-                    <div class="flex-shrink-0">
-                        <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
-                            {{ comment.author.first_name|first|default:comment.author.username|first|upper }}
-                        </div>
-                    </div>
-                    <div class="flex-grow-1 ms-3">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <h6 class="mb-0">{{ comment.author.first_name|default:comment.author.username }}</h6>
-                            <small class="text-muted">{{ comment.created_at|date:"Y-m-d H:i" }}</small>
-                        </div>
-                        <p class="mb-2">{{ comment.content }}</p>
-                        
-                        {% if comment.replies.all %}
-                            {% for reply in comment.replies.all %}
-                            {% if reply.status == 'normal' %}
-                            <div class="d-flex mt-3 ms-4 p-3 bg-light rounded">
-                                <div class="flex-shrink-0">
-                                    <div class="rounded-circle bg-info text-white d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 12px;">
-                                        {{ reply.author.first_name|first|default:reply.author.username|first|upper }}
-                                    </div>
-                                </div>
-                                <div class="flex-grow-1 ms-2">
-                                    <div class="d-flex justify-content-between align-items-center">
-                                        <h6 class="mb-0 small">{{ reply.author.first_name|default:reply.author.username }}</h6>
-                                        <small class="text-muted">{{ reply.created_at|date:"Y-m-d H:i" }}</small>
-                                    </div>
-                                    <p class="mb-0 small">{{ reply.content }}</p>
-                                </div>
-                            </div>
-                            {% endif %}
-                            {% endfor %}
-                        {% endif %}
-
-                        {% if user.is_authenticated and can_comment %}
-                        <button class="btn btn-sm btn-link text-decoration-none" onclick="document.getElementById('reply-form-{{ comment.id }}').style.display='block'">
-                            <i class="bi bi-reply me-1"></i>回复
-                        </button>
-                        <form id="reply-form-{{ comment.id }}" method="post" action="{% url 'add_comment' article.pk %}" style="display: none;" class="mt-2">
-                            {% csrf_token %}
-                            <input type="hidden" name="parent_id" value="{{ comment.id }}">
-                            <div class="input-group">
-                                <input type="text" class="form-control form-control-sm" name="content" placeholder="回复 {{ comment.author.first_name|default:comment.author.username }}..." required>
-                                <button class="btn btn-sm btn-primary" type="submit">发送</button>
-                            </div>
-                        </form>
-                        {% endif %}
-                    </div>
-                </div>
-                {% if not forloop.last %}<hr>{% endif %}
+                {% for comment_data in comments %}
+                    {% include 'content/includes/comment_item.html' with comment_data=comment_data max_nesting_level=max_nesting_level %}
                 {% endfor %}
             </div>
         </div>
@@ -163,4 +115,43 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.like-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var commentId = this.dataset.commentId;
+            var likeCountEl = this.querySelector('.like-count');
+            var iconEl = this.querySelector('i');
+            var currentCount = parseInt(likeCountEl.textContent);
+            
+            fetch("{% url 'like_comment' 0 %}".replace('0', commentId), {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    if (data.is_liked) {
+                        iconEl.classList.remove('bi-hand-thumbs-up');
+                        iconEl.classList.add('bi-hand-thumbs-up-fill', 'text-primary');
+                        likeCountEl.textContent = currentCount + 1;
+                    } else {
+                        iconEl.classList.remove('bi-hand-thumbs-up-fill', 'text-primary');
+                        iconEl.classList.add('bi-hand-thumbs-up');
+                        likeCountEl.textContent = Math.max(0, currentCount - 1);
+                    }
+                }
+            })
+            .catch(error => console.error('Error:', error));
+        });
+    });
+});
+</script>
 {% endblock %}

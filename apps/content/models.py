@@ -132,6 +132,9 @@ class Article(models.Model):
 
         return False
 
+    def get_latest_rejection_log(self):
+        return self.review_logs.filter(action='reject').order_by('-created_at').first()
+
 
 class ReviewLog(models.Model):
     ACTION_CHOICES = [
@@ -165,8 +168,12 @@ class ReviewLog(models.Model):
 
 
 class ArticleComment(models.Model):
+    MAX_NESTING_LEVEL = 5
+    
     STATUS_CHOICES = [
-        ('normal', '正常'),
+        ('pending', '待审核'),
+        ('approved', '已通过'),
+        ('rejected', '已驳回'),
         ('blocked', '已屏蔽'),
     ]
 
@@ -191,11 +198,30 @@ class ArticleComment(models.Model):
         verbose_name='父评论',
         related_name='replies'
     )
+    root_comment = models.ForeignKey(
+        'self',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        verbose_name='根评论',
+        related_name='all_replies'
+    )
+    level = models.PositiveSmallIntegerField('嵌套层级', default=0)
+    like_count = models.PositiveIntegerField('点赞数', default=0)
+    last_reply_at = models.DateTimeField('最后回复时间', null=True, blank=True)
+    reply_to = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name='回复对象',
+        related_name='replied_comments'
+    )
     status = models.CharField(
         '状态',
         max_length=20,
         choices=STATUS_CHOICES,
-        default='normal'
+        default='pending'
     )
     created_at = models.DateTimeField('创建时间', auto_now_add=True)
     updated_at = models.DateTimeField('更新时间', auto_now=True)
@@ -203,7 +229,107 @@ class ArticleComment(models.Model):
     class Meta:
         verbose_name = '评论'
         verbose_name_plural = '评论'
-        ordering = ['created_at']
+        ordering = ['-last_reply_at', '-created_at']
 
     def __str__(self):
         return f"{self.author.username}: {self.content[:50]}"
+
+    def get_nesting_level(self):
+        if not self.parent:
+            return 0
+        return self.parent.get_nesting_level() + 1
+
+    def can_add_reply(self):
+        return self.level < self.MAX_NESTING_LEVEL - 1
+
+    def update_last_reply_time(self):
+        from django.utils import timezone
+        current_time = timezone.now()
+        
+        if self.root_comment:
+            self.root_comment.last_reply_at = current_time
+            self.root_comment.save(update_fields=['last_reply_at'])
+        else:
+            self.last_reply_at = current_time
+            self.save(update_fields=['last_reply_at'])
+
+    def get_ancestors(self):
+        ancestors = []
+        current = self.parent
+        while current:
+            ancestors.append(current)
+            current = current.parent
+        return ancestors[::-1]
+
+
+class CommentLike(models.Model):
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        verbose_name='用户',
+        related_name='comment_likes'
+    )
+    comment = models.ForeignKey(
+        ArticleComment,
+        on_delete=models.CASCADE,
+        verbose_name='评论',
+        related_name='likes'
+    )
+    created_at = models.DateTimeField('点赞时间', auto_now_add=True)
+
+    class Meta:
+        verbose_name = '评论点赞'
+        verbose_name_plural = '评论点赞'
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'comment'], name='unique_comment_like')
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} 点赞了 {self.comment.author.username} 的评论"
+
+
+class CommentNotification(models.Model):
+    TYPE_CHOICES = [
+        ('reply', '回复通知'),
+        ('like', '点赞通知'),
+    ]
+
+    recipient = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        verbose_name='接收用户',
+        related_name='comment_notifications'
+    )
+    sender = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        verbose_name='发送用户',
+        related_name='sent_comment_notifications'
+    )
+    comment = models.ForeignKey(
+        ArticleComment,
+        on_delete=models.CASCADE,
+        verbose_name='相关评论',
+        related_name='notifications'
+    )
+    notification_type = models.CharField(
+        '通知类型',
+        max_length=20,
+        choices=TYPE_CHOICES,
+        default='reply'
+    )
+    is_read = models.BooleanField('是否已读', default=False)
+    created_at = models.DateTimeField('创建时间', auto_now_add=True)
+
+    class Meta:
+        verbose_name = '评论通知'
+        verbose_name_plural = '评论通知'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.sender.username} {self.get_notification_type_display()} 给 {self.recipient.username}"
+
+    def mark_as_read(self):
+        self.is_read = True
+        self.save(update_fields=['is_read'])
