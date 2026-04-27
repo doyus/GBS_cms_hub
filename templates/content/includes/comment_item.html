@@ -71,7 +71,7 @@
             {% if replies %}
             <div class="mt-3 ms-4 ps-3 border-start border-2 border-light">
                 {% for reply_data in replies %}
-                    {% include 'content/includes/comment_item.html' with comment_data=reply_data max_nesting_level=max_nesting_level %}
+                    {% include 'content/includes/comment_item.html' with comment_data=reply_data max_nesting_level=max_nesting_level can_comment=can_comment article=article %}
                 {% endfor %}
             </div>
             {% endif %}
