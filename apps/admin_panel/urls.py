@@ -19,5 +19,7 @@ urlpatterns = [
     path('categories/<int:pk>/delete/', views.CategoryDeleteView.as_view(), name='admin_category_delete'),
     
     path('comments/', views.CommentListView.as_view(), name='admin_comment_list'),
+    path('comments/<int:pk>/approve/', views.CommentApproveView.as_view(), name='admin_comment_approve'),
+    path('comments/<int:pk>/reject/', views.CommentRejectView.as_view(), name='admin_comment_reject'),
     path('comments/<int:pk>/toggle/', views.CommentToggleView.as_view(), name='admin_comment_toggle'),
 ]
