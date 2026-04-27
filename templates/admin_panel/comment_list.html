@@ -12,6 +12,41 @@
             </a>
         </div>
 
+        <div class="row g-2 mb-4">
+            <div class="col-md-2">
+                <div class="card bg-warning text-white">
+                    <div class="card-body text-center">
+                        <h5 class="card-title">{{ pending_count }}</h5>
+                        <p class="card-text mb-0">待审核</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="card bg-success text-white">
+                    <div class="card-body text-center">
+                        <h5 class="card-title">{{ approved_count }}</h5>
+                        <p class="card-text mb-0">已通过</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="card bg-danger text-white">
+                    <div class="card-body text-center">
+                        <h5 class="card-title">{{ rejected_count }}</h5>
+                        <p class="card-text mb-0">已驳回</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <div class="card bg-secondary text-white">
+                    <div class="card-body text-center">
+                        <h5 class="card-title">{{ blocked_count }}</h5>
+                        <p class="card-text mb-0">已屏蔽</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-header">
                 <form class="row g-3" method="get">
@@ -35,7 +70,10 @@
                             <tr>
                                 <th>文章</th>
                                 <th>评论者</th>
+                                <th>回复对象</th>
                                 <th>内容</th>
+                                <th>嵌套层级</th>
+                                <th>点赞数</th>
                                 <th>状态</th>
                                 <th>评论时间</th>
                                 <th>操作</th>
@@ -48,29 +86,58 @@
                                     <a href="{% url 'article_detail' comment.article.pk %}" class="text-decoration-none">{{ comment.article.title|truncatechars:20 }}</a>
                                 </td>
                                 <td>{{ comment.author.first_name|default:comment.author.username }}</td>
-                                <td>{{ comment.content|truncatechars:50 }}</td>
                                 <td>
-                                    {% if comment.status == 'normal' %}
-                                    <span class="badge bg-success">正常</span>
+                                    {% if comment.reply_to %}
+                                    {{ comment.reply_to.first_name|default:comment.reply_to.username }}
+                                    {% elif comment.parent %}
+                                    {{ comment.parent.author.first_name|default:comment.parent.author.username }}
                                     {% else %}
-                                    <span class="badge bg-danger">已屏蔽</span>
+                                    <span class="text-muted">无</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ comment.content|truncatechars:50 }}</td>
+                                <td>{{ comment.level }}</td>
+                                <td>{{ comment.like_count }}</td>
+                                <td>
+                                    {% if comment.status == 'pending' %}
+                                    <span class="badge bg-warning">待审核</span>
+                                    {% elif comment.status == 'approved' %}
+                                    <span class="badge bg-success">已通过</span>
+                                    {% elif comment.status == 'rejected' %}
+                                    <span class="badge bg-danger">已驳回</span>
+                                    {% elif comment.status == 'blocked' %}
+                                    <span class="badge bg-secondary">已屏蔽</span>
                                     {% endif %}
                                 </td>
                                 <td>{{ comment.created_at|date:"Y-m-d H:i" }}</td>
                                 <td>
+                                    {% if comment.status == 'pending' %}
+                                    <form method="post" action="{% url 'admin_comment_approve' comment.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-success me-1">通过</button>
+                                    </form>
+                                    <form method="post" action="{% url 'admin_comment_reject' comment.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-danger me-1">驳回</button>
+                                    </form>
+                                    {% endif %}
+                                    
+                                    {% if comment.status != 'blocked' %}
                                     <form method="post" action="{% url 'admin_comment_toggle' comment.pk %}" class="d-inline">
                                         {% csrf_token %}
-                                        {% if comment.status == 'normal' %}
                                         <button type="submit" class="btn btn-sm btn-outline-warning">屏蔽</button>
-                                        {% else %}
-                                        <button type="submit" class="btn btn-sm btn-outline-success">恢复</button>
-                                        {% endif %}
                                     </form>
+                                    {% else %}
+                                    <form method="post" action="{% url 'admin_comment_toggle' comment.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-success">恢复</button>
+                                    </form>
+                                    {% endif %}
                                 </td>
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="6" class="text-center py-4 text-muted">
+                                <td colspan="9" class="text-center py-4 text-muted">
                                     <i class="bi bi-inbox display-4 d-block mb-2"></i>
                                     暂无评论
                                 </td>
