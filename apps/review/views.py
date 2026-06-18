@@ -2,11 +2,11 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse_lazy
 from django.contrib import messages
 from django.views.generic import ListView, DetailView, View
-from django.utils import timezone
 
 from apps.core.permissions import CanReviewArticleMixin
 from apps.content.models import Article, ReviewLog
 from .forms import ReviewForm
+from .services import ReviewService
 
 
 class ReviewDashboardView(CanReviewArticleMixin, ListView):
@@ -15,15 +15,7 @@ class ReviewDashboardView(CanReviewArticleMixin, ListView):
     paginate_by = 10
 
     def get_queryset(self):
-        user = self.request.user
-        queryset = Article.objects.filter(status='pending')
-        
-        if user.profile.is_dept_admin():
-            if user.profile.department:
-                dept_members = user.profile.department.members.values_list('user', flat=True)
-                queryset = queryset.filter(author__in=dept_members)
-        
-        return queryset.select_related('author', 'category').order_by('created_at')
+        return ReviewService.get_pending_list(self.request.user)
 
 
 class ReviewArticleView(CanReviewArticleMixin, View):
@@ -60,22 +52,15 @@ class ReviewArticleView(CanReviewArticleMixin, View):
             action = form.cleaned_data['action']
             comment = form.cleaned_data['comment']
             
-            ReviewLog.objects.create(
-                article=article,
-                reviewer=request.user,
-                action=action,
-                comment=comment
-            )
-            
             if action == 'approve':
-                article.status = 'published'
-                article.published_at = timezone.now()
-                messages.success(request, '文章已通过审核并已发布')
+                success, message = ReviewService.approve(article, request.user, comment)
             else:
-                article.status = 'rejected'
-                messages.success(request, '文章已驳回')
+                success, message = ReviewService.reject(article, request.user, comment)
             
-            article.save()
+            if success:
+                messages.success(request, message)
+            else:
+                messages.error(request, message)
             return redirect('review_dashboard')
         
         return render(request, self.template_name, {
